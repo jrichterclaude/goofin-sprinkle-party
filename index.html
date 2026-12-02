@@ -60,7 +60,8 @@ h1{position:fixed;top:max(14px,env(safe-area-inset-top));left:0;right:0;text-ali
     W = innerWidth; H = innerHeight; r.setSize(W, H); cam.aspect = W / H;
     // camera far enough that Goofin' is about 45% of the screen height (times the size choice)
     var vis = 1.7 / (0.45 * scale), dist = vis / 2 / Math.tan(15 * Math.PI / 180);
-    cam.position.set(0, vis / 2 - 0.25, dist); cam.lookAt(0, vis / 2 - 0.25, 0); cam.updateProjectionMatrix();
+    var lift = 140 / H * vis;   // keep his feet above the buttons
+    cam.position.set(0, vis / 2 - lift, dist); cam.lookAt(0, vis / 2 - lift, 0); cam.updateProjectionMatrix();
   }
   function halfWidth() { return Math.tan(15 * Math.PI / 180) * cam.position.z * cam.aspect - 0.5; }
   function to(a) { if (a === cur) return; a.reset().play(); cur.crossFadeTo(a, .35, false); cur = a; }
