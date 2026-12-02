@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Goofin'">
+<link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="robots" content="noindex,nofollow">
+<title>Goofin' for Zoei</title>
+<style>
+:root{--pink:#ff5fb0;--purple:#7b4dff}
+html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+body{background:linear-gradient(160deg,#ffe3f3,#e9e1ff 45%,#d9f3ff);}
+h1{position:fixed;top:max(14px,env(safe-area-inset-top));left:0;right:0;text-align:center;margin:0;font:800 clamp(26px,5vw,44px) -apple-system,system-ui;color:var(--purple);text-shadow:0 3px 0 #fff}
+#stage{position:fixed;inset:0}
+#bubble{position:fixed;padding:10px 16px;background:#fff;border:3px solid var(--pink);border-radius:20px;font:700 20px -apple-system,system-ui;color:#5a1a40;box-shadow:0 6px 16px rgba(0,0,0,.15);pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap}
+#bar{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center;flex-wrap:wrap;padding:0 12px}
+#bar button{font:700 20px -apple-system,system-ui;padding:14px 22px;border-radius:999px;border:3px solid var(--pink);background:#fff;color:#5a1a40;box-shadow:0 4px 10px rgba(0,0,0,.12)}
+#bar button:active{transform:scale(.95)}
+#wait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 22px -apple-system,system-ui;color:var(--purple)}
+.sp{position:fixed;font-size:26px;pointer-events:none;animation:up 1.4s ease-out forwards}
+@keyframes up{to{transform:translateY(-120px) scale(1.4);opacity:0}}
+</style></head><body>
+<h1>Goofin' 💜 Zoei</h1>
+<div id="wait">Goofin' is getting ready…</div>
+<div id="stage"></div>
+<div id="bubble"></div>
+<div id="bar"><button id="bDance">💃 Dance</button><button id="bWalk">🚶 Walk</button><button id="bBig">🔍 Bigger</button><button id="bSmall">🔎 Smaller</button></div>
+<script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="goofin-models.js"></script>
+<script>
+// Goofin' for Zoei: his real 3D model (made in Meshy) walks across the iPad, stops to dance, and says hi when tapped.
+// Everything is in this folder; nothing is collected or sent anywhere.
+(function () {
+  var SAYS = ["Hi Zoei!", "You're amazing!", "Dance with me!", "33 sprinkles for you!", "Goofin' around!", "I love you this much!", "Boop!", "Squid hat check: fabulous!"];
+  function parse(u) { return new Promise(function (ok, no) {
+    var b = atob(u.slice(u.indexOf(",") + 1)), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    new THREE.GLTFLoader().parse(a.buffer, "", ok, no); }); }
+  var W, H, r, scene, cam, m, mix, walk, dance, cur, clock = new THREE.Clock(), scale = 1;
+  var x = 0, dir = 1, speed = 0.9, mode = "walk", until = 0, nextStop = 0;
+  Promise.all([parse(GOOFIN3D.walk), parse(GOOFIN3D.dance)]).then(function (g) {
+    document.getElementById("wait").remove();
+    r = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.outputEncoding = THREE.sRGBEncoding;
+    document.getElementById("stage").appendChild(r.domElement);
+    scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8866aa, 1.3)); var d = new THREE.DirectionalLight(0xffffff, 1.1); d.position.set(2, 4, 3); scene.add(d);
+    m = g[0].scene; scene.add(m); m.updateMatrixWorld(true);
+    // measure him (mesh plus every bone) so he always comes out 1.7 units tall with his feet on the floor
+    var box = new THREE.Box3().setFromObject(m), v = new THREE.Vector3();
+    m.traverse(function (o) { if (o.isBone) box.expandByPoint(o.getWorldPosition(v)); });
+    var s = box.getSize(new THREE.Vector3()), k = 1.7 / (s.y || 1), cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+    var holder = new THREE.Group(); scene.remove(m); holder.add(m); scene.add(holder);
+    m.scale.multiplyScalar(k); m.position.set(-cx * k, -box.min.y * k, -cz * k); m = holder;
+    window.__gz = { h: s.y, k: k };
+    mix = new THREE.AnimationMixer(holder.children[0]); walk = mix.clipAction(g[0].animations[0]); dance = mix.clipAction(g[1].animations[0]);
+    cur = walk; walk.play(); nextStop = performance.now() + 6000 + Math.random() * 6000;
+    size(); addEventListener("resize", size); tick();
+    say("Hi Zoei!");
+  }, function () { document.getElementById("wait").textContent = "Goofin' couldn't load on this iPad."; });
+  function size() {
+    W = innerWidth; H = innerHeight; r.setSize(W, H); cam.aspect = W / H;
+    // camera far enough that Goofin' is about 45% of the screen height (times the size choice)
+    var vis = 1.7 / (0.45 * scale), dist = vis / 2 / Math.tan(15 * Math.PI / 180);
+    cam.position.set(0, vis / 2 - 0.25, dist); cam.lookAt(0, vis / 2 - 0.25, 0); cam.updateProjectionMatrix();
+  }
+  function halfWidth() { return Math.tan(15 * Math.PI / 180) * cam.position.z * cam.aspect - 0.5; }
+  function to(a) { if (a === cur) return; a.reset().play(); cur.crossFadeTo(a, .35, false); cur = a; }
+  function setMode(md, ms) { mode = md; until = ms ? performance.now() + ms : 0; to(md === "dance" ? dance : walk); }
+  function tick() {
+    var dt = Math.min(.05, clock.getDelta()), now = performance.now();
+    if (mode === "walk") {
+      x += dir * speed * dt; var hw = halfWidth();
+      if (x > hw) { x = hw; dir = -1; } if (x < -hw) { x = -hw; dir = 1; }
+      m.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      if (now > nextStop) { setMode("dance", 4000); nextStop = now + 12000 + Math.random() * 8000; }
+    } else { m.rotation.y = 0; if (until && now > until) setMode("walk"); }
+    m.position.x = x; mix.update(dt); r.render(scene, cam); place(); requestAnimationFrame(tick);
+  }
+  var bub = document.getElementById("bubble"), bubT = 0;
+  function screenPos() { var v = new THREE.Vector3(x, 1.85, 0).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }
+  function place() { if (!m) return; var p = screenPos(); bub.style.left = Math.max(8, Math.min(W - bub.offsetWidth - 8, p.x - bub.offsetWidth / 2)) + "px"; bub.style.top = Math.max(70, p.y - bub.offsetHeight - 10) + "px"; }
+  function say(t) { bub.textContent = t; bub.style.opacity = 1; clearTimeout(bubT); bubT = setTimeout(function () { bub.style.opacity = 0; }, 2600); }
+  function sparkle(cx, cy) { for (var i = 0; i < 8; i++) { var e = document.createElement("div"); e.className = "sp"; e.textContent = ["✨", "💜", "⭐", "💖", "33"][i % 5]; e.style.left = cx + (Math.random() - .5) * 120 + "px"; e.style.top = cy + (Math.random() - .5) * 60 + "px"; document.body.appendChild(e); setTimeout(function (n) { n.remove(); }.bind(null, e), 1500); } }
+  // tap Goofin' (or near him): he dances and says something nice
+  document.getElementById("stage").addEventListener("pointerdown", function (e) {
+    if (!m) return; var p = screenPos(); if (Math.abs(e.clientX - p.x) < W * .18 && e.clientY > p.y - 40) { setMode("dance", 3500); say(SAYS[Math.floor(Math.random() * SAYS.length)]); sparkle(e.clientX, e.clientY); }
+  });
+  document.getElementById("bDance").onclick = function () { setMode("dance", 6000); say("Watch this!"); };
+  document.getElementById("bWalk").onclick = function () { setMode("walk"); nextStop = performance.now() + 9000; };
+  document.getElementById("bBig").onclick = function () { scale = Math.min(1.8, scale * 1.2); size(); };
+  document.getElementById("bSmall").onclick = function () { scale = Math.max(.5, scale / 1.2); size(); };
+})();
+</script></body></html>
